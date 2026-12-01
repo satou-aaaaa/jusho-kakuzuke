@@ -1,0 +1,23 @@
+{
+  "name": "重賞の格付け審査会",
+  "short_name": "格付け審査会",
+  "description": "架空の重賞レースの平均レーティングを物差しの線にあてて、G1〜リステッドを決める学習ゲーム",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3efe4",
+  "theme_color": "#f3efe4",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
