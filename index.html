@@ -1602,7 +1602,7 @@ const TIPS = [
   ["若い馬の線", "3歳限定は G1 113 から、2歳は G1 110 からの物差しです。"],
   ["牝馬限定の線", "牝馬限定のレースの線は、同じ年齢の牡牝混合より4ポンド低くしてあります。"],
   ["牝馬は +4", "牡牝混合のレースで入着した牝馬は、4ポンドを足して平均を出します。"],
-  ["下回りが続くと", "目安より3ポンドより多く低い年が2年続くと警告、3年続くと G3・リステッドは格下げ。"],
+  ["下回りが続くと", "目安より3ポンド（3歳限定は2ポンド）より多く低い年が2年続くと警告、3年続くと G3・リステッドは格下げ。"],
 ];
 const tipOf = (k) => TIPS[((dayNo(k) - 1) % TIPS.length + TIPS.length) % TIPS.length];
 
@@ -1640,7 +1640,7 @@ const doneOf = (r) => !!r && r.mode !== "e" && r.res.length >= r.list.length, re
 const runKey = (mode, date) => (mode === "a" ? "a:" + date : mode);
 const bookOf = (s, m) => (m === "d" ? s.days : m === "h" ? s.hdays : m === "a" ? s.adays : null);
 // 終わった回を日ごとの記録に入れる（結果を見る前に閉じても、別のタブが次の日を保存しても、終えた日を失わない）
-function bank(s, r) { const b = doneOf(r) ? bookOf(s, r.mode) : null; if (!b || b[r.date] || (r.mode === "a" && s.days[r.date])) return false; b[r.date] = recOf(r); return true; }
+function bank(s, r) { const b = doneOf(r) ? bookOf(s, r.mode) : null; if (!b || b[r.date] || ((r.mode === "a" || r.mode === "d") && (s.days[r.date] || s.adays[r.date]))) return false; /* 同じ日を「今日」と「あとから」の両方に入れない（PR #1 の CodeRabbit） */ b[r.date] = recOf(r); return true; }
 // 保存に失敗したあとはメモリと保存の両方を読む。合わせる前に両方を fresh() で補う。数は高いほう、途中経過は同じ回なら進んだほう
 // 2つの写しの合わせ方は共通部品 GameStore（store:begin〜end。ここでは直さない）。終えた回（gone）は戻さない
 function load() {
@@ -1833,7 +1833,7 @@ function startRun(mode, opt) {
     if (doneOf(s.runs[mode])) bank(s, s.runs[mode]); // 別のタブで終えたまま記録していない回は、上書きする前に記録する
     let list;
     if (mode === "d" || mode === "h") list = listOf(mode, k);
-    else if (typeof opt === "string") list = randomTags([opt], 5, rid(), new Set(), null);
+    else if (typeof opt === "string") { const salt = rid(); list = randomTags([opt], 5, salt, new Set(), null); for (let i = list.length; i < 5; i++) list.push(`${opt}|${salt}:r${i}`); } // 問題1のように同じ問題しか作れない種類でも、表示どおり5問にする（足りない分だけ重ねる。PR #1 の CodeRabbit）
     else list = randomTags(idsOf([opt]), 5, rid(), new Set(), null);
     s.runs[mode] = { mode, date: k, list, res: [], cur: null, id: rid(), a0: achGot(s) };
   });
@@ -2144,7 +2144,7 @@ function lab(opt) {
       <div class="bar"><span>📋 審査シート</span><span id="labn"></span></div>
       <p class="labv">レースの条件（物差し）</p>
       <div class="grp" role="group" aria-label="レースの条件">${G.GK.map((k) => `<button data-c="${k}" aria-pressed="false">${esc(G.GROUPS[k].name).replace("・", "<br>")}</button>`).join("")}</div>
-      <div class="labin"><label for="la">過去3年の平均レーティング：<b id="lav"></b></label><input type="range" id="la" min="80" max="125" step="0.5"></div>
+      <div class="labin"><label for="la">過去3年の平均レーティング：<b id="lav"></b></label><input type="range" id="la" min="80" max="125" step="0.1"></div>
       <div class="labin"><label for="lw">今年の勝ち馬のレーティング：<b id="lwv"></b></label><input type="range" id="lw" min="80" max="130" step="1"></div>
       <div class="labin"><label for="lp">1着賞金：<b id="lpv"></b></label><input type="range" id="lp" min="500" max="30000" step="100"></div>
     </div>

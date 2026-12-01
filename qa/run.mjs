@@ -56,7 +56,7 @@ const SHINSA = ["koedo", "ue0", "wakai1", "himba1", "kachi1", "sakai2"];
         if (["ue0", "wakai1", "himba1", "kachi1"].includes(k.id) && TABLE[r.cat].some((v) => Math.abs(v - r.avg) < 1.5)) why.push("線に近すぎる");
         const L = P.lines || [];
         if (L.length !== 4 || L.some(([g, v, ok], j) => g !== GR[j] || v !== TABLE[r.cat][j] || ok !== (r.avg >= v))) why.push("線の表がちがう");
-        if (!(P.rows && P.rows.length === 5 && P.rows[0][1] === r.name && P.rows[1][1] === CATNAME[r.cat])) why.push("審査シートがちがう");
+        if (!(P.rows && P.rows.length === 5 && P.rows[0][1] === r.name && P.rows[1][1] === CATNAME[r.cat] && +P.rows[2][1] === r.avg && +P.rows[3][1] === r.win && P.rows[4][1] === `${r.prize.toLocaleString("ja-JP")}万円` && P.q.includes(` ${P.rows[2][1]}・`))) why.push("審査シートがちがう");
       } else if (k.id === "heikin1") {
         const ys = P.q.match(/順に (\d+)・(\d+)・(\d+)/).slice(1).map(Number), a = Math.round((10 * (ys[0] + ys[1] + ys[2])) / 3) / 10;
         if (+P.ans !== a) why.push("3年平均がちがう");
@@ -121,7 +121,7 @@ const html = readFileSync(path.join(root, "index.html"), "utf8"), gen = readFile
 const gameOwn = (t) => t.replace(/<!-- ([a-z0-9-]+):begin[\s\S]*?<!-- \1:end -->/g, "").split("${Core.KOFI}").join("https://ko-fi.com/satouaaaaa").replace(/Core\.kofi\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\)/g, (m, a, b) => "`<p class=\"note kofi\">" + JSON.parse(a) + "、<a href=\"https://ko-fi.com/satouaaaaa\" target=\"_blank\" rel=\"noopener\">Ko-fi でコーヒー1杯の応援</a>をもらえると、" + JSON.parse(b) + "の励みになります（任意・遊ぶのはずっと無料）。</p>`");
 const ext = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]).filter((u) => !/^https:\/\/fonts\.googleapis\.com(\/|$)|^https:\/\/ko-fi\.com\/satouaaaaa$/.test(u));
 check("外から読むのは文字（Google Fonts）だけ。スクリプト・広告・解析を入れない（出典と関連ゲームのリンクは押したときに開くだけ）", ext.length === 0 && ![...html.matchAll(/<script[^>]+src="([^"]+)"/g)].some((m) => /^https?:/.test(m[1])), ext.join(","));
-check("CSP で通信先を自分だけにしている", /connect-src 'self'/.test(html) && !/connect-src[^;"]*https/.test(html));
+check("CSP で通信先を自分だけにしている（connect-src は 'self' だけ）", (html.match(/connect-src ([^;"]*)/) || [])[1] === "'self'");
 check("Math.random は練習・とことんの種だけ（今日の5問・上級は日付の乱数。data.js には無い）", (html.match(/Math\.random/g) || []).length === 2 && !/Math\.random/.test(gen));
 check("乱数は sort の比較の中で引かない（ブラウザで引く回数が変わる）", !/\.sort\(\s*\([^)]*\)\s*=>[^\n;]*\b(R|rng|rand|Math\.random)\s*\(/.test(html + gen));
 { const inl = html.split("<script>").slice(1).map((x) => x.split("</" + "script>")[0]).join("\n"); // index.html の中の script も見る（nemuri-kotsu#1 で行の途中に // を入れて画面が動かなくなった）
@@ -258,6 +258,8 @@ try {
   const firstKind = await p.getAttribute(".book button", "data-k");
   await p.click(".book button");
   check("まなび帳の手口を押すと、その手口だけで練習", (await p.evaluate(() => __nm.load().runs.p.list)).every((t) => t.startsWith(firstKind + "|")));
+  await p.click("#back"); await p.evaluate(() => __nm.start("p", "koedo"));
+  { const l = await p.evaluate(() => __nm.load().runs.p.list); check("問題1（こえどステークス）だけの練習も5問ある（同じ問題しか作れない種類。PR #1 の CodeRabbit）", l.length === 5 && l.every((t) => t.startsWith("koedo|")), l.join(",")); }
   // とことん：まちがえてもヒントを使っても続き、「ここで降りる」で終わる（game-dev.md F1）
   await p.click("#back"); await p.click("#go-e");
   check("とことんは60問の並びから・ライフ（🌸・🎫）が無い", (await p.evaluate(() => __nm.load().runs.e.list.length)) === 60 && !("life" in await p.evaluate(() => __nm.load().runs.e)) && await p.locator("#quit").count() === 1);
