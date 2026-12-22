@@ -82,11 +82,21 @@ const SHINSA = ["koedo", "ue0", "wakai1", "himba1", "kachi1", "sakai2"];
   }
   check(`問題：${G.KINDS.length}種類×${N}問で、選び肢・答えは1つ・答えが別に書いた表と計算・出典どおり・出典がある`, Object.keys(bad).length === 0, JSON.stringify(bad));
   const total = Object.values(seen).reduce((a, s) => a + s.size, 0), few = G.KINDS.filter((k) => k.id !== "koedo" && seen[k.id].size < 6).map((k) => `${k.id}:${seen[k.id].size}`);
-  check("問題の数：全部で300通り以上・どの種類も6通り以上（問題1は決まった1問。好きなだけ遊んでも同じ問題が続かない。game-dev.md F6）", total >= 300 && few.length === 0 && seen.koedo.size === 1, `${total}通り ${few.join(",")}`);
+  check("問題の数：全部で300通り以上・どの種類も6通り以上（問題1は決まった1問で、選び肢の3つの窓が2通りまで。好きなだけ遊んでも同じ問題が続かない。game-dev.md F6）", total >= 300 && few.length === 0 && seen.koedo.size <= 2, `${total}通り ${few.join(",")}`);
   check("問題：種類は15（やさしい5・ふつう6・むずかしい4）", G.KINDS.length === 15 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "5,6,4", [0, 1, 2].map((l) => G.kindsOf(l).length).join());
   check("2段目の物差しは6つ（年齢3 × 牡牝混合・牝馬限定）で、まちがえたときの説明はそれぞれちがう", Object.keys(G.GROUPS).join() === "um,uf,3m,3f,2m,2f" && new Set(Object.values(G.GROUPS).map((g) => g.ng)).size === 6);
   { const counts = [0, 0, 0, 0, 0]; for (let i = 0; i < 3000; i++) for (const id of ["ue0", "wakai1", "himba1", "sakai2"]) counts[GR.indexOf(G.make(`${id}|c${i}`).ans)]++;
     check("格の答えが偏らない（G1〜格付けなしの5つが、どれも1割以上出る）", counts.every((c) => c >= 1200), counts.join(",")); }
+  { // 数の選び肢・3つの格の選び肢で、正解が「大きさの真ん中」ばかりにならない（2027-01-02 から。2026-12-22 game-fun：3択74/97・4択108/127が真ん中）
+    const rk = { heikin1: [0, 0, 0, 0], yon2: [0, 0, 0, 0] }, win = [0, 0, 0]; let ok = true;
+    for (let i = 0; i < 1200; i++) {
+      const d = `2027-02-${String(1 + (i % 28)).padStart(2, "0")}:m${i}`;
+      for (const id of ["heikin1", "yon2"]) { const P = G.make(`${id}|${d}`), a = parseFloat(P.ans); if (new Set(P.opts).size !== 4) ok = false; rk[id][P.opts.filter((o) => parseFloat(o) < a).length]++; }
+      for (const id of ["ue0", "koedo"]) { const P = G.make(`${id}|${d}`); if (P.opts.length !== 3 || !P.opts.includes(P.ans)) ok = false; if (id === "ue0") win[P.opts.indexOf(P.ans)]++; }
+    }
+    check("数の選び肢：正解より小さい選び肢の数が0〜3のどれも1割以上（真ん中を選べば当たる手がかりを作らない）・選び肢は重ならない", ok && Object.values(rk).every((r) => r.every((c) => c >= 120)), JSON.stringify(rk));
+    check("3つの格の選び肢：正解の位置が1番目・2番目・3番目のどれも15%以上・50%以下（今まで真ん中が44%・2026-12 の日。答えが G1・格付けなしの日は端に決まるので、3等分にはならない）", win.every((c) => c >= 180 && c <= 600), win.join(","));
+  }
   const longWhy = [], longLook = [], longOpt = [];
   for (const k of G.KINDS) { if ([...k.look].length > 45 || [...k.key].length > 60) longLook.push(k.id); for (let i = 0; i < 300; i++) { const P = G.make(`${k.id}|len${i}`); if ([...P.why].length > 130) longWhy.push(k.id); for (const o of P.opts) if ([...o].length > 40) longOpt.push(`${k.id}:${o}`); for (const l of P.q.split("\n")) if ([...l].length > 90) longOpt.push(`${k.id}:${l}`); } }
   check("説明は130字以内・ヒントは45字・60字以内・選び肢は40字以内・問いの1行は90字以内（やさしい日本語。一文を短く）", !longWhy.length && !longLook.length && !longOpt.length, [...new Set(longWhy)].concat(longLook, longOpt.slice(0, 3)).join(","));

@@ -60,7 +60,12 @@
   const sheet = (r) => [["レース", r.name], ["条件", GROUPS[r.cat].name], ["過去3年の平均レーティング", f1(r.avg)], ["今年の勝ち馬のレーティング", String(r.win)], ["1着賞金", `${r.prize.toLocaleString("ja-JP")}万円`]];
   const askText = (r) => `${r.name}（${GROUPS[r.cat].name}）。過去3年の平均 ${f1(r.avg)}・今年の勝ち馬 ${r.win}・1着賞金 ${r.prize.toLocaleString("ja-JP")}万円。\nこのレースの格は？`;
   // 選び肢：やさしいは答えのまわりの3つ（上から順）、ほかは5つ全部（上から順）
-  const gradeOpts = (g, lv) => (lv === 0 ? GRADES.slice(Math.max(0, Math.min(2, g - 1)), Math.max(0, Math.min(2, g - 1)) + 3) : GRADES.slice());
+  // 3つの格の選び肢（やさしい）。R があれば、正解を含む3つの並びから1つをでたらめに選ぶ（正解がいつも真ん中にならない。2027-01-02 から。R が無い・古い日は今までどおり）
+  const gradeOpts = (g, lv, R) => {
+    if (lv !== 0) return GRADES.slice();
+    const lo = Math.max(0, Math.min(2, g - 1)), st = R ? ri(R, Math.max(0, g - 2), Math.min(2, g)) : lo;
+    return GRADES.slice(st, st + 3);
+  };
   const whyOf = (r) => {
     const g = gradeOf(r.cat, r.avg), L = GROUPS[r.cat].lines;
     const pass = g < 4 ? `${GRADES[g]}の線 ${L[g]} 以上です` : `リステッドの線 ${L[3]} に届きません`;
@@ -90,30 +95,37 @@
   }
   // 格を選ぶ問題（2段目は「使った物差し」）
   function shinsa(cats, mode, extra = {}) {
-    return (R, lv) => {
+    return (R, lv, fx) => {
       let r = null;
       for (let t = 0; t < 50 && !r; t++) r = race(R, pick(R, cats), mode, extra);
-      const g = gradeOf(r.cat, r.avg), opts = gradeOpts(g, lv);
+      const g = gradeOf(r.cat, r.avg), opts = gradeOpts(g, lv, fx && R);
       return { r, grp: r.cat, rows: sheet(r), lines: lineRows(r.cat, r.avg), media: MEDIA.shinsa, q: askText(r), opts, ans: GRADES[g], why: whyOf(r), v: `${r.cat}:${r.ys.join(".")}:${r.win}:${r.prize}:${r.name}` };
     };
   }
   // 問題1（依頼のとおり）：こえどステークス 3歳・牡牝混合・平均110・勝ち馬112 → G2
   const KOEDO = { name: "こえどステークス", cat: "3m", ys: [109, 111, 110], avg: 110, win: 112, prize: 4000 };
   function koedo() {
-    return (R, lv) => {
+    return (R, lv, fx) => {
       const r = KOEDO, g = gradeOf(r.cat, r.avg);
-      return { r, grp: r.cat, rows: sheet(r), lines: lineRows(r.cat, r.avg), media: MEDIA.shinsa, q: askText(r), opts: gradeOpts(g, lv), ans: GRADES[g], why: whyOf(r), v: "koedo" };
+      return { r, grp: r.cat, rows: sheet(r), lines: lineRows(r.cat, r.avg), media: MEDIA.shinsa, q: askText(r), opts: gradeOpts(g, lv, fx && R), ans: GRADES[g], why: whyOf(r), v: "koedo" };
     };
+  }
+  // 数の選び肢：正解が「大きさの真ん中」ばかりにならないよう、正解より小さい選び肢の数（0〜3）をでたらめに決める（2027-01-02 から。2026-12-22 game-fun：3択74/97・4択108/127が真ん中）
+  const MID_FROM = "2027-01-02";
+  const midFix = (tag) => { const m = /(\d{4}-\d\d-\d\d)/.exec(String(tag)); return !m || m[1] >= MID_FROM; };
+  function byRank(R, ans, cand) {
+    const a = Number(ans), lo = cand.filter((x) => Number(x) < a), hi = cand.filter((x) => Number(x) > a), t = ri(R, 0, 3);
+    return lo.length >= t && hi.length >= 3 - t ? [...pickN(R, lo, t), ...pickN(R, hi, 3 - t)] : null;
   }
   // 3年の年間レースレーティングから、3年平均を出す
   function heikin() {
-    return (R) => {
+    return (R, lv, fix) => {
       let r, o;
       for (let t = 0; t < 100 && !o; t++) {
         r = race(R, pick(R, GK), "mid");
         if (!r) continue;
-        const a = r.avg, cand = [...new Set([avg3([r.ys[0], r.ys[1], r.ys[2] + 3]), Math.max(...r.ys), Math.min(...r.ys), (r.ys[0] + r.ys[1]) / 2, r.win].map(f1))].filter((x) => x !== f1(a));
-        if (cand.length >= 3) o = { ans: f1(a), opts: shuffle(R, [f1(a), ...pickN(R, cand, 3)]) };
+        const a = r.avg, cand = [...new Set([avg3([r.ys[0], r.ys[1], r.ys[2] + 3]), Math.max(...r.ys), Math.min(...r.ys), (r.ys[0] + r.ys[1]) / 2, r.win, ...(fix ? [avg3([r.ys[0], r.ys[1], r.ys[2] - 3]), avg3([r.ys[0] - 3, r.ys[1], r.ys[2]]), avg3([r.ys[0] + 3, r.ys[1], r.ys[2]])] : [])].map(f1))].filter((x) => x !== f1(a));
+        if (cand.length >= 3) { const ds = fix ? byRank(R, f1(a), cand) : pickN(R, cand, 3); if (ds) o = { ans: f1(a), opts: shuffle(R, [f1(a), ...ds]) }; }
       }
       const y = r.ys.join("・");
       return { r, media: MEDIA.keisan, q: `${r.name}（${GROUPS[r.cat].name}）の年間レースレーティングは、3年前から順に ${y}。今年の勝ち馬は ${r.win}。\n格の目安にする「3年平均」は？`, opts: o.opts, ans: o.ans, why: `(${r.ys.join("＋")})÷3＝${o.ans}。格の目安は、勝ち馬1頭ではなく、年間レースレーティングの3年平均で見ます。`, v: `${r.ys.join(".")}:${o.opts.indexOf(o.ans)}` };
@@ -122,14 +134,14 @@
   // 上位4着の公式レーティングから、年間レースレーティングを出す（牡牝混合で入着した牝馬は +4）
   const PLACE = ["1着", "2着", "3着", "4着"];
   function yon() {
-    return (R) => {
+    return (R, lv, fix) => {
       let xs, fi, o;
       for (let t = 0; t < 100 && !o; t++) {
         const b = ri(R, 100, 116); xs = [b + ri(R, 0, 4), b + ri(R, -2, 2), b + ri(R, -4, 1), b + ri(R, -5, 0)]; fi = ri(R, 1, 3);
         const add = xs.map((x, i) => (i === fi ? x + 4 : x)), ans = avg4(add);
         if (Math.abs(ans * 2 - Math.round(ans * 2)) > 1e-9) continue; // 平均は .0 か .5 だけ（丸めた数を答えにしない）
-        const cand = [...new Set([avg4(xs), avg4(xs.map((x, i) => (i === fi ? x - 4 : x))), xs[0], (xs[0] + xs[1] + xs[2]) / 3, avg4(xs.map((x) => x + 4))].map(f1))].filter((x) => x !== f1(ans));
-        if (cand.length >= 3) o = { ans: f1(ans), opts: shuffle(R, [f1(ans), ...pickN(R, cand, 3)]) };
+        const cand = [...new Set([avg4(xs), avg4(xs.map((x, i) => (i === fi ? x - 4 : x))), xs[0], (xs[0] + xs[1] + xs[2]) / 3, avg4(xs.map((x) => x + 4)), ...(fix ? [avg4(xs.map((x, i) => (i === fi || i === (fi % 3) + 1 ? x + 4 : x))), Math.max(...xs), avg4(xs.map((x, i) => (i === fi ? x + 8 : x)))] : [])].map(f1))].filter((x) => x !== f1(ans));
+        if (cand.length >= 3) { const ds = fix ? byRank(R, f1(ans), cand) : pickN(R, cand, 3); if (ds) o = { ans: f1(ans), opts: shuffle(R, [f1(ans), ...ds]) }; }
       }
       const list = xs.map((x, i) => `${PLACE[i]} ${x}${i === fi ? "（牝馬）" : ""}`).join("・");
       return { media: MEDIA.keisan, q: `牡牝混合のレース。今年の上位4着の公式レーティングは ${list}。\nこの年の年間レースレーティングは？`, opts: o.opts, ans: o.ans, why: `牡牝混合のレースで入着した牝馬には4ポンドを足して数えます（${xs[fi]}→${xs[fi] + 4}）。4頭の平均で ${o.ans} です。`, v: `${xs.join(".")}:${fi}:${o.opts.indexOf(o.ans)}` };
@@ -201,7 +213,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv), grp = p.grp || null;
+    const p = k.make(rng(seedOf(tag)), k.lv, midFix(tag)), grp = p.grp || null;
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: p.why || k.w, gwhy: grp ? `このレースは「${GROUPS[grp].name}」なので、その物差し（${GROUPS[grp].sub}）を使います。` : "", svg: "", type: "act", ...p, grp, src: (p.src || k.src).map((x) => SRC[x]) };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
