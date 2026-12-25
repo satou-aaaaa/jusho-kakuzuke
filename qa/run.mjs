@@ -97,6 +97,15 @@ const SHINSA = ["koedo", "ue0", "wakai1", "himba1", "kachi1", "sakai2"];
     check("数の選び肢：正解より小さい選び肢の数が0〜3のどれも1割以上（真ん中を選べば当たる手がかりを作らない）・選び肢は重ならない", ok && Object.values(rk).every((r) => r.every((c) => c >= 120)), JSON.stringify(rk));
     check("3つの格の選び肢：正解の位置が1番目・2番目・3番目のどれも15%以上・50%以下（今まで真ん中が44%・2026-12 の日。答えが G1・格付けなしの日は端に決まるので、3等分にはならない）", win.every((c) => c >= 180 && c <= 600), win.join(","));
   }
+  { // 決まりの問題の数の選び肢：正解が端（いちばん小さい・大きい）にもなれる（2027-01-02 から。2026-12-25 game-fun：g1 は 3択で真ん中 60%、sansai は 4択で 76%、hikui は 100%）。まちがいの数を足しただけで、新しい事実は無い
+    const num = (o) => parseFloat(String(o).replace(/[^0-9.]/g, "")), rk = { g1: [0, 0, 0], hikui: [0, 0, 0, 0], sansai: [0, 0, 0, 0] }; let ok = true;
+    for (let i = 0; i < 1200; i++) {
+      const d = `2027-02-${String(1 + (i % 28)).padStart(2, "0")}:f${i}`;
+      for (const id of Object.keys(rk)) { const P = G.make(`${id}|${d}`), v = P.opts.map(num), a = num(P.ans); if (new Set(P.opts).size !== P.opts.length || !P.opts.includes(P.ans) || v.some(isNaN)) { ok = false; continue; } rk[id][v.filter((x) => x < a).length]++; }
+    }
+    check("決まりの問題の数の選び肢：正解より小さい選び肢の数が、どれも15%以上（端にもなれる。真ん中を選べば当たる手がかりを作らない）・選び肢は重ならず全部数", ok && Object.values(rk).every((r) => r.every((c) => c >= 180)), JSON.stringify(rk));
+    check("決まりの問題の数の選び肢：2027-01-02 より前の日は今までどおり（g1・hikui・sansai の選び肢が、直す前と同じ候補だけ）", ["g1", "hikui", "sansai"].every((id) => { const ws = new Set(G.BY[id].ws); for (let i = 0; i < 200; i++) { const P = G.make(`${id}|2026-12-${String(1 + (i % 28)).padStart(2, "0")}:o${i}`); if (!P.opts.every((o) => o === P.ans || ws.has(o))) return false; } return true; }));
+  }
   const longWhy = [], longLook = [], longOpt = [];
   for (const k of G.KINDS) { if ([...k.look].length > 45 || [...k.key].length > 60) longLook.push(k.id); for (let i = 0; i < 300; i++) { const P = G.make(`${k.id}|len${i}`); if ([...P.why].length > 130) longWhy.push(k.id); for (const o of P.opts) if ([...o].length > 40) longOpt.push(`${k.id}:${o}`); for (const l of P.q.split("\n")) if ([...l].length > 90) longOpt.push(`${k.id}:${l}`); } }
   check("説明は130字以内・ヒントは45字・60字以内・選び肢は40字以内・問いの1行は90字以内（やさしい日本語。一文を短く）", !longWhy.length && !longLook.length && !longOpt.length, [...new Set(longWhy)].concat(longLook, longOpt.slice(0, 3)).join(","));
